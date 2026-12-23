@@ -1,0 +1,870 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_shareddataverse_fetchxmlsamples"
+        },
+        "api": {
+          "name": "shared_commondataserviceforapps"
+        }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        }
+      },
+      "triggers": {
+        "manual": {
+          "type": "Request",
+          "kind": "Button",
+          "inputs": {
+            "schema": {
+              "type": "object",
+              "properties": {},
+              "required": []
+            }
+          }
+        }
+      },
+      "actions": {
+        "定数": {
+          "runAfter": {},
+          "type": "Scope",
+          "actions": {
+            "SchemaName": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "ya_Member",
+              "description": "見本で使うテーブル"
+            },
+            "LogicalName": {
+              "runAfter": {
+                "SchemaName": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@toLower(outputs('SchemaName'))"
+            },
+            "EntitySetName": {
+              "runAfter": {
+                "LogicalName": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@{outputs('LogicalName')}s"
+            }
+          }
+        },
+        "期待値の準備": {
+          "runAfter": {
+            "定数": [
+              "Succeeded"
+            ]
+          },
+          "type": "Scope",
+          "description": "全行を取得し、見本とは別の方法で件数を数える",
+          "actions": {
+            "全行を取得する": {
+              "runAfter": {},
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "@outputs('EntitySetName')",
+                  "$select": "ya_column02,ya_column03,ya_column06,ya_column11,ya_column14,createdon,_ya_parent_value"
+                },
+                "authentication": {
+                  "type": "Raw",
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']"
+                }
+              },
+              "description": "期待値の計算に使う"
+            },
+            "期待_テーブルの結合（一対多）": {
+              "runAfter": {
+                "全行を取得する": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@outputs('全行を取得する')?['body/value']",
+                "where": "@not(empty(item()?['_ya_parent_value']))"
+              }
+            },
+            "期待_行のフィルター": {
+              "runAfter": {
+                "全行を取得する": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@outputs('全行を取得する')?['body/value']",
+                "where": "@or(equals(item()?['ya_column02'], '阿久津'), contains(createArray('宏美', '重治', '寧音'), coalesce(item()?['ya_column03'], '')), startsWith(coalesce(item()?['createdon'], ''), '2024-11-13T08:44:55'), and(greaterOrEquals(coalesce(item()?['ya_column11'], ''), '2022-03-31'), lessOrEquals(coalesce(item()?['ya_column11'], ''), '2022-04-01')), and(greaterOrEquals(coalesce(item()?['ya_column11'], ''), formatDateTime(addDays(convertFromUtc(utcNow(), 'Tokyo Standard Time'), -960), 'yyyy-MM-dd')), lessOrEquals(coalesce(item()?['ya_column11'], ''), formatDateTime(convertFromUtc(utcNow(), 'Tokyo Standard Time'), 'yyyy-MM-dd'))))"
+              }
+            },
+            "期待_データの集計": {
+              "runAfter": {
+                "全行を取得する": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@outputs('全行を取得する')?['body/value']",
+                "where": "@and(not(equals(item()?['ya_column14'], null)), less(coalesce(item()?['ya_column14'], 10), 10))"
+              }
+            },
+            "期待_条件演算子（選択肢）": {
+              "runAfter": {
+                "全行を取得する": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@outputs('全行を取得する')?['body/value']",
+                "where": "@equals(item()?['ya_column06'], null)"
+              }
+            },
+            "期待_条件演算子（日時）": {
+              "runAfter": {
+                "全行を取得する": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@outputs('全行を取得する')?['body/value']",
+                "where": "@equals(formatDateTime(convertFromUtc(item()?['createdon'], 'Tokyo Standard Time'), 'yyyy'), string(sub(int(formatDateTime(convertFromUtc(utcNow(), 'Tokyo Standard Time'), 'yyyy')), 1)))"
+              }
+            },
+            "姓の一覧": {
+              "runAfter": {
+                "全行を取得する": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@outputs('全行を取得する')?['body/value']",
+                "select": "@coalesce(item()?['ya_column02'], '')"
+              }
+            },
+            "姓の種類": {
+              "runAfter": {
+                "姓の一覧": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@union(body('姓の一覧'), body('姓の一覧'))"
+            }
+          }
+        },
+        "FetchXMLなし": {
+          "runAfter": {
+            "期待値の準備": [
+              "Succeeded"
+            ]
+          },
+          "type": "Scope",
+          "actions": {
+            "FetchXMLなし_行を一覧にする": {
+              "runAfter": {},
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "@outputs('EntitySetName')",
+                  "$filter": "createdon ne null"
+                },
+                "authentication": {
+                  "type": "Raw",
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']"
+                }
+              }
+            }
+          }
+        },
+        "行数の制限": {
+          "runAfter": {
+            "FetchXMLなし": [
+              "Succeeded",
+              "Failed",
+              "Skipped",
+              "TimedOut"
+            ]
+          },
+          "type": "Scope",
+          "description": "top の値は 5,000 を超えることはできない。top を page、count、returntotalrecordcount と一緒に使わない",
+          "actions": {
+            "行数の制限_FetchXML": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "<fetch mapping=\"logical\"\n   top=\"100\">\n   <entity name=\"@{outputs('LogicalName')}\">\n      <all-attributes/>\n   </entity>\n</fetch>"
+            },
+            "行数の制限_行を一覧にする": {
+              "runAfter": {
+                "行数の制限_FetchXML": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "@outputs('EntitySetName')",
+                  "fetchXml": "@outputs('行数の制限_FetchXML')"
+                },
+                "authentication": {
+                  "type": "Raw",
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']"
+                }
+              }
+            }
+          }
+        },
+        "ページング": {
+          "runAfter": {
+            "行数の制限": [
+              "Succeeded",
+              "Failed",
+              "Skipped",
+              "TimedOut"
+            ]
+          },
+          "type": "Scope",
+          "description": "1 ページ目の 2 行を取得する",
+          "actions": {
+            "ページング_FetchXML": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "<fetch mapping=\"logical\"\n   page=\"1\"\n   count=\"2\">\n   <entity name=\"@{outputs('LogicalName')}\">\n      <attribute name=\"@{outputs('LogicalName')}id\" />\n      <attribute name=\"ya_column01\" />\n      <attribute name=\"ya_column02\" />\n      <attribute name=\"ya_column03\" />\n      <order attribute=\"ya_column01\" />\n   </entity>\n</fetch>"
+            },
+            "ページング_行を一覧にする": {
+              "runAfter": {
+                "ページング_FetchXML": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "@outputs('EntitySetName')",
+                  "fetchXml": "@outputs('ページング_FetchXML')"
+                },
+                "authentication": {
+                  "type": "Raw",
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']"
+                }
+              }
+            }
+          }
+        },
+        "重複値を除外": {
+          "runAfter": {
+            "ページング": [
+              "Succeeded",
+              "Failed",
+              "Skipped",
+              "TimedOut"
+            ]
+          },
+          "type": "Scope",
+          "description": "「行を一覧にする」では distinct=\"true\" は使えない (主キーの値がないため失敗する)。代わりに、集計の groupby で重複を除く。集計の列 (Count) がないと失敗する",
+          "actions": {
+            "重複値を除外_FetchXML": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "<fetch aggregate=\"true\">\n   <entity name=\"@{outputs('LogicalName')}\">\n        <attribute name=\"ya_column02\" alias=\"Surname\" groupby=\"true\" />\n        <attribute name=\"@{outputs('LogicalName')}id\" alias=\"Count\" aggregate=\"count\" />\n        <order alias=\"Surname\" />\n   </entity>\n</fetch>"
+            },
+            "重複値を除外_行を一覧にする": {
+              "runAfter": {
+                "重複値を除外_FetchXML": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "@outputs('EntitySetName')",
+                  "fetchXml": "@outputs('重複値を除外_FetchXML')"
+                },
+                "authentication": {
+                  "type": "Raw",
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']"
+                }
+              }
+            }
+          }
+        },
+        "列の制限": {
+          "runAfter": {
+            "重複値を除外": [
+              "Succeeded",
+              "Failed",
+              "Skipped",
+              "TimedOut"
+            ]
+          },
+          "type": "Scope",
+          "description": "取得する列を指定する",
+          "actions": {
+            "列の制限_FetchXML": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "<fetch mapping=\"logical\"\n   top=\"100\">\n   <entity name=\"@{outputs('LogicalName')}\">\n        <attribute name=\"ya_column01\" />\n        <attribute name=\"ya_column02\" />\n        <attribute name=\"ya_column03\" />\n        <attribute name=\"ya_column06\" />\n        <attribute name=\"ya_column07\" />\n   </entity>\n</fetch>"
+            },
+            "列の制限_行を一覧にする": {
+              "runAfter": {
+                "列の制限_FetchXML": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "@outputs('EntitySetName')",
+                  "fetchXml": "@outputs('列の制限_FetchXML')"
+                },
+                "authentication": {
+                  "type": "Raw",
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']"
+                }
+              }
+            }
+          }
+        },
+        "列の別名": {
+          "runAfter": {
+            "列の制限": [
+              "Succeeded",
+              "Failed",
+              "Skipped",
+              "TimedOut"
+            ]
+          },
+          "type": "Scope",
+          "description": "alias で列の名前を変える",
+          "actions": {
+            "列の別名_FetchXML": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "<fetch>\n   <entity name=\"@{outputs('LogicalName')}\">\n        <attribute name=\"createdby\" alias=\"whocreated\" />\n        <attribute name=\"createdon\" alias=\"whencreated\" />\n        <attribute name=\"ya_column01\" />\n        <attribute name=\"ya_column11\" />\n        <attribute name=\"ya_e\" />\n   </entity>\n</fetch>"
+            },
+            "列の別名_行を一覧にする": {
+              "runAfter": {
+                "列の別名_FetchXML": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "@outputs('EntitySetName')",
+                  "fetchXml": "@outputs('列の別名_FetchXML')"
+                },
+                "authentication": {
+                  "type": "Raw",
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']"
+                }
+              }
+            }
+          }
+        },
+        "テーブルの結合（多対一）": {
+          "runAfter": {
+            "列の別名": [
+              "Succeeded",
+              "Failed",
+              "Skipped",
+              "TimedOut"
+            ]
+          },
+          "type": "Scope",
+          "description": "作成者 (systemuser) の氏名を一緒に取得する",
+          "actions": {
+            "テーブルの結合（多対一）_FetchXML": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "<fetch>\n   <entity name=\"@{outputs('LogicalName')}\">\n        <attribute name=\"ya_column01\" />\n        <link-entity name=\"systemuser\" from=\"systemuserid\" to=\"createdby\" link-type=\"inner\" alias=\"Creator\">\n             <attribute name='fullname' />\n        </link-entity>\n   </entity>\n</fetch>"
+            },
+            "テーブルの結合（多対一）_行を一覧にする": {
+              "runAfter": {
+                "テーブルの結合（多対一）_FetchXML": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "@outputs('EntitySetName')",
+                  "fetchXml": "@outputs('テーブルの結合（多対一）_FetchXML')"
+                },
+                "authentication": {
+                  "type": "Raw",
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']"
+                }
+              }
+            }
+          }
+        },
+        "テーブルの結合（一対多）": {
+          "runAfter": {
+            "テーブルの結合（多対一）": [
+              "Succeeded",
+              "Failed",
+              "Skipped",
+              "TimedOut"
+            ]
+          },
+          "type": "Scope",
+          "description": "ya_parent で親の行を指している行と、親の行を結合する。親と子の組ごとに 1 行になる",
+          "actions": {
+            "テーブルの結合（一対多）_FetchXML": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "<fetch>\n  <entity name=\"@{outputs('LogicalName')}\">\n    <attribute name=\"ya_column01\" />\n    <attribute name=\"ya_e\" />\n    <link-entity name=\"ya_member\" from=\"ya_parent\" to=\"ya_memberid\" link-type=\"inner\" alias=\"UserName\">\n      <attribute name=\"ya_column01\" />\n    </link-entity>\n  </entity>\n</fetch>"
+            },
+            "テーブルの結合（一対多）_行を一覧にする": {
+              "runAfter": {
+                "テーブルの結合（一対多）_FetchXML": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "@outputs('EntitySetName')",
+                  "fetchXml": "@outputs('テーブルの結合（一対多）_FetchXML')"
+                },
+                "authentication": {
+                  "type": "Raw",
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']"
+                }
+              }
+            }
+          }
+        },
+        "行の並べ替え": {
+          "runAfter": {
+            "テーブルの結合（一対多）": [
+              "Succeeded",
+              "Failed",
+              "Skipped",
+              "TimedOut"
+            ]
+          },
+          "type": "Scope",
+          "description": "生年月日の新しい順、メールアドレスの順に並べる",
+          "actions": {
+            "行の並べ替え_FetchXML": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "<fetch>\n  <entity name=\"@{outputs('LogicalName')}\">\n    <attribute name=\"ya_column01\" alias=\"FullName\" />\n    <attribute name=\"ya_column02\" alias=\"Surname\" />\n    <attribute name=\"ya_column03\" alias=\"GivenName\" />\n    <attribute name=\"ya_column11\" alias=\"BirthDate\" />\n    <attribute name=\"ya_e\" alias=\"Email\" />\n    <attribute name=\"createdon\" />\n    <order attribute=\"ya_column11\" descending=\"true\" />\n    <order attribute=\"ya_e\" />\n  </entity>\n</fetch>"
+            },
+            "行の並べ替え_行を一覧にする": {
+              "runAfter": {
+                "行の並べ替え_FetchXML": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "@outputs('EntitySetName')",
+                  "fetchXml": "@outputs('行の並べ替え_FetchXML')"
+                },
+                "authentication": {
+                  "type": "Raw",
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']"
+                }
+              }
+            }
+          }
+        },
+        "行のフィルター": {
+          "runAfter": {
+            "行の並べ替え": [
+              "Succeeded",
+              "Failed",
+              "Skipped",
+              "TimedOut"
+            ]
+          },
+          "type": "Scope",
+          "description": "いずれかの条件に一致する行を取得する",
+          "actions": {
+            "行のフィルター_FetchXML": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "<fetch>\n  <entity name=\"@{outputs('LogicalName')}\">\n    <attribute name=\"ya_column01\" alias=\"FullName\" />\n    <attribute name=\"ya_column02\" alias=\"Surname\" />\n    <attribute name=\"ya_column03\" alias=\"GivenName\" />\n    <attribute name=\"ya_column11\" alias=\"BirthDate\" />\n    <attribute name=\"ya_e\" alias=\"Email\" />\n    <attribute name=\"createdon\" />\n    <filter type=\"or\">\n      <condition attribute=\"ya_column02\" operator=\"eq\" value=\"阿久津\" />\n      <condition attribute=\"createdon\" operator=\"eq\" value=\"2024-11-13 17:44:55\" />\n      <condition attribute=\"ya_column03\" operator=\"in\">\n        <value>宏美</value>\n        <value>重治</value>\n        <value>寧音</value>\n      </condition>\n      <condition attribute=\"ya_column11\" operator=\"between\">\n        <value>2022/03/31 00:00:00</value>\n        <value>2022/04/01 00:00:00</value>\n      </condition>\n      <!-- condition attribute=\"ownerid\" operator=\"eq-userid\" / -->\n      <condition attribute=\"ya_column11\" operator=\"last-x-days\" value=\"960\" />\n    </filter>\n  </entity>\n</fetch>"
+            },
+            "行のフィルター_行を一覧にする": {
+              "runAfter": {
+                "行のフィルター_FetchXML": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "@outputs('EntitySetName')",
+                  "fetchXml": "@outputs('行のフィルター_FetchXML')"
+                },
+                "authentication": {
+                  "type": "Raw",
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']"
+                }
+              }
+            }
+          }
+        },
+        "データの集計": {
+          "runAfter": {
+            "行のフィルター": [
+              "Succeeded",
+              "Failed",
+              "Skipped",
+              "TimedOut"
+            ]
+          },
+          "type": "Scope",
+          "description": "10 未満の値について、平均、個数、最大、最小、合計を求める。合否は、件数 (Count) で判定する",
+          "actions": {
+            "データの集計_FetchXML": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "<fetch aggregate=\"true\">\n  <entity name=\"@{outputs('LogicalName')}\">\n    <!--\n    <attribute name=\"ya_column01\" alias=\"FullName\" />\n    <attribute name=\"ya_column14\" alias=\"Rand\" />\n    -->\n    <attribute name=\"ya_column14\" alias=\"Average\" aggregate=\"avg\" />\n    <attribute name=\"ya_column14\" alias=\"Count\" aggregate=\"count\" />\n    <attribute name=\"ya_column14\" alias=\"ColumnCount\" aggregate=\"countcolumn\" />\n    <attribute name=\"ya_column14\" alias=\"Maximum\" aggregate=\"max\" />\n    <attribute name=\"ya_column14\" alias=\"Minimum\" aggregate=\"min\" />\n    <attribute name=\"ya_column14\" alias=\"Sum\" aggregate=\"sum\" />\n    <filter type=\"and\">\n      <condition attribute=\"ya_column14\" operator=\"not-null\" />\n      <condition attribute=\"ya_column14\" operator=\"lt\" value=\"10\" />\n    </filter>\n  </entity>\n</fetch>"
+            },
+            "データの集計_行を一覧にする": {
+              "runAfter": {
+                "データの集計_FetchXML": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "@outputs('EntitySetName')",
+                  "fetchXml": "@outputs('データの集計_FetchXML')"
+                },
+                "authentication": {
+                  "type": "Raw",
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']"
+                }
+              }
+            }
+          }
+        },
+        "条件演算子（選択肢）": {
+          "runAfter": {
+            "データの集計": [
+              "Succeeded",
+              "Failed",
+              "Skipped",
+              "TimedOut"
+            ]
+          },
+          "type": "Scope",
+          "description": "選択肢の列で使う演算子の例。試すときは、コメントを外して入れ替える",
+          "actions": {
+            "条件演算子（選択肢）_FetchXML": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "<fetch top=\"10\">\n  <entity name=\"@{outputs('LogicalName')}\">\n    <attribute name=\"ya_column01\" />\n    <attribute name=\"ya_column06\" />\n    <attribute name=\"ya_e\" />\n    <filter>\n      <!--\n      <condition attribute=\"ya_column06\" operator=\"contain-values\">\n        <value>1</value>\n        <value>2</value>\n      </condition>\n      \n      <condition attribute=\"ya_column06\" operator=\"eq\" value=\"0\" />\n      \n      <condition attribute=\"ya_column06\" operator=\"in\">\n        <value>1</value>\n        <value>2</value>\n      </condition>\n      \n      <condition attribute=\"ya_column06\" operator=\"ne\" value=\"0\" />\n      \n      <condition attribute=\"ya_column06\" operator=\"not-contain-values\">\n        <value>1</value>\n        <value>2</value>\n      </condition>\n      \n      <condition attribute=\"ya_column06\" operator=\"not-null\" />\n      -->\n      \n      <condition attribute=\"ya_column06\" operator=\"null\" />\n    </filter>\n  </entity>\n</fetch>"
+            },
+            "条件演算子（選択肢）_行を一覧にする": {
+              "runAfter": {
+                "条件演算子（選択肢）_FetchXML": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "@outputs('EntitySetName')",
+                  "fetchXml": "@outputs('条件演算子（選択肢）_FetchXML')"
+                },
+                "authentication": {
+                  "type": "Raw",
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']"
+                }
+              }
+            }
+          }
+        },
+        "条件演算子（日時）": {
+          "runAfter": {
+            "条件演算子（選択肢）": [
+              "Succeeded",
+              "Failed",
+              "Skipped",
+              "TimedOut"
+            ]
+          },
+          "type": "Scope",
+          "description": "日時の列で使う演算子の例。試すときは、コメントを外して入れ替える",
+          "actions": {
+            "条件演算子（日時）_FetchXML": {
+              "runAfter": {},
+              "type": "Compose",
+              "inputs": "<fetch top=\"10\">\n  <entity name=\"@{outputs('LogicalName')}\">\n    <attribute name=\"ya_column01\" />\n    <attribute name=\"createdon\" />\n    <attribute name=\"ya_e\" />\n    <filter type=\"or\">\n      <!--\n      <condition attribute=\"createdon\" operator=\"between\">\n        <value>2024-11-13T08:00:00+09:00</value>\n        <value>2024-11-13T23:00:00Z</value>\n      </condition>\n      \n      <condition attribute=\"createdon\" operator=\"eq\" value=\"2024-11-13T17:44:55+09:00\" />\n      \n      <condition attribute=\"createdon\" operator=\"gt\" value=\"2024-11-15T10:47:00+09:00\" />\n      \n      <condition attribute=\"createdon\" operator=\"ge\" value=\"2024-11-15T01:47:00Z\" />\n      \n      会計期間および会計年度内\n      <condition attribute=\"createdon\" operator=\"in-fiscal-period-and-year\">\n        <value>4</value>\n        <value>2024</value>\n      </condition>\n      \n      次の会計期間内\n      <condition attribute=\"createdon\" operator=\"in-fiscal-period\" value=\"4\" />\n      \n      次の会計年度内\n      <condition attribute=\"createdon\" operator=\"in-fiscal-year\" value=\"2024\" />\n      \n      会計期間以降および会計年度以降\n      <condition attribute=\"createdon\" operator=\"in-or-after-fiscal-period-and-year\">\n        <value>4</value>\n        <value>2024</value>\n      </condition>\n      \n      会計期間以前および会計年度以前\n      <condition attribute=\"createdon\" operator=\"in-or-before-fiscal-period-and-year\">\n        <value>4</value>\n        <value>2024</value>\n      </condition>\n      \n      前会計期間\n      <condition attribute=\"createdon\" operator=\"last-fiscal-period\" />\n      \n      前会計年度\n      <condition attribute=\"createdon\" operator=\"last-fiscal-year\" />\n      \n      先月\n      <condition attribute=\"createdon\" operator=\"last-month\" />\n      \n      過去7日間\n      <condition attribute=\"createdon\" operator=\"last-seven-days\" />\n      \n      先週\n      <condition attribute=\"createdon\" operator=\"last-week\" />\n      \n      過去X日間\n      <condition attribute=\"createdon\" operator=\"last-x-days\" value=\"60\"/>\n      \n      過去X回の会計期間\n      <condition attribute=\"createdon\" operator=\"last-x-fiscal-periods\" value=\"4\" />\n      \n      過去X年の会計年度\n      <condition attribute=\"createdon\" operator=\"last-x-fiscal-years\" value=\"2\" />\n      \n      過去X時間\n      <condition attribute=\"createdon\" operator=\"last-x-hours\" value=\"720\" />\n      \n      過去Xか月間\n      <condition attribute=\"createdon\" operator=\"last-x-months\" value=\"3\" />\n      \n      過去X週間\n      <condition attribute=\"createdon\" operator=\"last-x-weeks\" value=\"10\" />\n      \n      過去X年間\n      <condition attribute=\"createdon\" operator=\"last-x-years\" value=\"2\" />\n      \n      過去1年\n      <condition attribute=\"createdon\" operator=\"last-year\" />\n      \n      <condition attribute=\"createdon\" operator=\"le\" value=\"2024-11-13T23:00:00Z\" />\n      \n      <condition attribute=\"createdon\" operator=\"lt\" value=\"2024-11-14T08:00:00+09:00\" />\n\n      次の会計期間\n      <condition attribute=\"createdon\" operator=\"next-fiscal-period\" />\n      \n      次の会計年度\n      <condition attribute=\"createdon\" operator=\"next-fiscal-year\" />\n      \n      来月\n      <condition attribute=\"createdon\" operator=\"next-month\" />\n      \n      今後7日間\n      <condition attribute=\"createdon\" operator=\"next-seven-days\" />\n      \n      来週\n      <condition attribute=\"createdon\" operator=\"next-week\" />\n      \n      今後X日間\n      <condition attribute=\"createdon\" operator=\"next-x-days\" value=\"365\" />\n      \n      今後X回の会計期間\n      <condition attribute=\"createdon\" operator=\"next-x-fiscal-periods\" value=\"4\" />\n      -->\n      <condition attribute=\"createdon\" operator=\"last-year\" />\n    </filter>\n  </entity>\n</fetch>"
+            },
+            "条件演算子（日時）_行を一覧にする": {
+              "runAfter": {
+                "条件演算子（日時）_FetchXML": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "@outputs('EntitySetName')",
+                  "fetchXml": "@outputs('条件演算子（日時）_FetchXML')"
+                },
+                "authentication": {
+                  "type": "Raw",
+                  "value": "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']"
+                }
+              }
+            }
+          }
+        },
+        "結果の一覧": {
+          "runAfter": {
+            "条件演算子（日時）": [
+              "Succeeded",
+              "Failed",
+              "Skipped",
+              "TimedOut"
+            ]
+          },
+          "type": "Compose",
+          "inputs": [
+            {
+              "見本": "FetchXMLなし",
+              "結果": "@if(equals(actions('FetchXMLなし_行を一覧にする')?['status'], 'Succeeded'), length(outputs('FetchXMLなし_行を一覧にする')?['body/value']), -1)",
+              "期待値": "@length(outputs('全行を取得する')?['body/value'])"
+            },
+            {
+              "見本": "行数の制限",
+              "結果": "@if(equals(actions('行数の制限_行を一覧にする')?['status'], 'Succeeded'), length(outputs('行数の制限_行を一覧にする')?['body/value']), -1)",
+              "期待値": "@min(100, length(outputs('全行を取得する')?['body/value']))"
+            },
+            {
+              "見本": "ページング",
+              "結果": "@if(equals(actions('ページング_行を一覧にする')?['status'], 'Succeeded'), length(outputs('ページング_行を一覧にする')?['body/value']), -1)",
+              "期待値": "@min(2, length(outputs('全行を取得する')?['body/value']))"
+            },
+            {
+              "見本": "重複値を除外",
+              "結果": "@if(equals(actions('重複値を除外_行を一覧にする')?['status'], 'Succeeded'), length(outputs('重複値を除外_行を一覧にする')?['body/value']), -1)",
+              "期待値": "@length(outputs('姓の種類'))"
+            },
+            {
+              "見本": "列の制限",
+              "結果": "@if(equals(actions('列の制限_行を一覧にする')?['status'], 'Succeeded'), length(outputs('列の制限_行を一覧にする')?['body/value']), -1)",
+              "期待値": "@min(100, length(outputs('全行を取得する')?['body/value']))"
+            },
+            {
+              "見本": "列の別名",
+              "結果": "@if(equals(actions('列の別名_行を一覧にする')?['status'], 'Succeeded'), length(outputs('列の別名_行を一覧にする')?['body/value']), -1)",
+              "期待値": "@length(outputs('全行を取得する')?['body/value'])"
+            },
+            {
+              "見本": "テーブルの結合（多対一）",
+              "結果": "@if(equals(actions('テーブルの結合（多対一）_行を一覧にする')?['status'], 'Succeeded'), length(outputs('テーブルの結合（多対一）_行を一覧にする')?['body/value']), -1)",
+              "期待値": "@length(outputs('全行を取得する')?['body/value'])"
+            },
+            {
+              "見本": "テーブルの結合（一対多）",
+              "結果": "@if(equals(actions('テーブルの結合（一対多）_行を一覧にする')?['status'], 'Succeeded'), length(outputs('テーブルの結合（一対多）_行を一覧にする')?['body/value']), -1)",
+              "期待値": "@length(body('期待_テーブルの結合（一対多）'))"
+            },
+            {
+              "見本": "行の並べ替え",
+              "結果": "@if(equals(actions('行の並べ替え_行を一覧にする')?['status'], 'Succeeded'), length(outputs('行の並べ替え_行を一覧にする')?['body/value']), -1)",
+              "期待値": "@length(outputs('全行を取得する')?['body/value'])"
+            },
+            {
+              "見本": "行のフィルター",
+              "結果": "@if(equals(actions('行のフィルター_行を一覧にする')?['status'], 'Succeeded'), length(outputs('行のフィルター_行を一覧にする')?['body/value']), -1)",
+              "期待値": "@length(body('期待_行のフィルター'))"
+            },
+            {
+              "見本": "データの集計",
+              "結果": "@if(equals(actions('データの集計_行を一覧にする')?['status'], 'Succeeded'), first(outputs('データの集計_行を一覧にする')?['body/value'])?['Count'], -1)",
+              "期待値": "@length(body('期待_データの集計'))"
+            },
+            {
+              "見本": "条件演算子（選択肢）",
+              "結果": "@if(equals(actions('条件演算子（選択肢）_行を一覧にする')?['status'], 'Succeeded'), length(outputs('条件演算子（選択肢）_行を一覧にする')?['body/value']), -1)",
+              "期待値": "@min(10, length(body('期待_条件演算子（選択肢）')))"
+            },
+            {
+              "見本": "条件演算子（日時）",
+              "結果": "@if(equals(actions('条件演算子（日時）_行を一覧にする')?['status'], 'Succeeded'), length(outputs('条件演算子（日時）_行を一覧にする')?['body/value']), -1)",
+              "期待値": "@min(10, length(body('期待_条件演算子（日時）')))"
+            }
+          ],
+          "description": "見本ごとの件数と期待値。失敗した見本の結果は -1 にする"
+        },
+        "合否の一覧": {
+          "runAfter": {
+            "結果の一覧": [
+              "Succeeded"
+            ]
+          },
+          "type": "Select",
+          "inputs": {
+            "from": "@outputs('結果の一覧')",
+            "select": {
+              "見本": "@item()?['見本']",
+              "結果": "@item()?['結果']",
+              "期待値": "@item()?['期待値']",
+              "合否": "@if(equals(int(item()?['結果']), int(item()?['期待値'])), '合格', '不合格')"
+            }
+          }
+        },
+        "不合格の見本": {
+          "runAfter": {
+            "合否の一覧": [
+              "Succeeded"
+            ]
+          },
+          "type": "Query",
+          "inputs": {
+            "from": "@body('合否の一覧')",
+            "where": "@equals(item()?['合否'], '不合格')"
+          }
+        },
+        "不合格があるとき": {
+          "runAfter": {
+            "不合格の見本": [
+              "Succeeded"
+            ]
+          },
+          "type": "If",
+          "expression": {
+            "greater": [
+              "@length(body('不合格の見本'))",
+              0
+            ]
+          },
+          "actions": {
+            "不合格の見本の名前": {
+              "runAfter": {},
+              "type": "Select",
+              "inputs": {
+                "from": "@body('不合格の見本')",
+                "select": "@item()?['見本']"
+              }
+            },
+            "失敗で終了する": {
+              "runAfter": {
+                "不合格の見本の名前": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Failed",
+                "runError": {
+                  "message": "期待どおりでない見本があります: @{join(body('不合格の見本の名前'), ', ')}"
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {}
+          }
+        }
+      },
+      "outputs": {}
+    }
+  },
+  "schemaVersion": "1.0.0.0"
+}
